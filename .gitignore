@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+vsseedvr2/models/*
+build/
+dist/
+*.egg-info/
+test/models/
