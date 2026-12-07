@@ -6,7 +6,7 @@ import os
 
 import vapoursynth as vs
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # as the upstream command line: without it the VAE spills into shared memory far earlier (read when CUDA starts)
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
@@ -97,7 +97,8 @@ def seedvr2(
     :param model_dir:           folder with the model files; default `vsseedvr2/models` inside the package.
     :param auto_download:       download missing model files from Hugging Face on first use.
     :param cache_blocks:        finished blocks kept in system memory.
-    :param debug:               print the upstream progress and memory log to stderr.
+    :param debug:               print the upstream progress and memory log to stderr; without it the upstream
+                                output is discarded.
     """
     import torch
 

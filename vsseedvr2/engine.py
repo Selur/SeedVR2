@@ -52,9 +52,17 @@ class Params:
 
 
 @contextlib.contextmanager
-def quiet_stdout():
-    """The upstream code prints to stdout, which belongs to the video when vspipe writes to a pipe."""
-    with contextlib.redirect_stdout(sys.stderr):
+def quiet_stdout(show: bool = False):
+    """The upstream code prints to stdout, which belongs to the video when vspipe writes to a pipe.
+
+    With show the output goes to stderr; otherwise stdout and stderr are discarded while the upstream code runs:
+    a viewer that hands its output to a hidden console can block on these writes from a frame thread.
+    """
+    if show:
+        with contextlib.redirect_stdout(sys.stderr):
+            yield
+        return
+    with open(os.devnull, "w", encoding="utf-8") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
         yield
 
 
@@ -93,7 +101,7 @@ def known_models() -> list[str]:
 
 def download(model: str, model_dir: str | None = None) -> None:
     """Download `model` and the VAE into `model_dir` and check their SHA-256."""
-    with quiet_stdout():
+    with quiet_stdout(show=True):
         from .upstream.src.utils.debug import Debug
         from .upstream.src.utils.downloads import download_weight
 
@@ -145,7 +153,7 @@ class Engine:
         first, end = self.block_range(block)
         context = min(self.params.temporal_overlap, first)
         frames = torch.from_numpy(np.stack([fetch(i) for i in range(first - context, end)]))
-        with quiet_stdout():
+        with quiet_stdout(show=self.params.debug):
             result = self._process(frames.to(torch.float16))
         result = result[context:]
         if result.shape[0] != end - first:

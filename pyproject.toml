@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vsseedvr2"
-version = "0.1.0"
+version = "0.1.1"
 description = "SeedVR2 one-step diffusion video restoration and upscaling for VapourSynth"
 readme = "README.md"
 requires-python = ">=3.12"
