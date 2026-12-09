@@ -5,6 +5,9 @@ A block is a run of `block_size` frames at a fixed position of the clip. It is p
 `temporal_overlap` source frames of the block before it as temporal context; the context frames are dropped from
 the result. A block therefore depends only on source frames, and the output does not depend on the order in which
 frames are requested.
+
+Scene changes split a block into segments that are restored as separate runs, so no batch and no overlap blend
+spans a cut; context from the block before is only used when no cut lies between it and the block.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ from threading import Lock
 import numpy as np
 import torch
 
-Fetch = Callable[[int], np.ndarray]  # frame number -> (h, w, 3) float32 RGB frame in 0..1
+# frame number -> ((h, w, 3) float32 RGB frame in 0..1, cut before the frame, cut after the frame)
+Fetch = Callable[[int], tuple[np.ndarray, bool, bool]]
 
 UPSTREAM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "upstream")
 MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
@@ -49,6 +53,7 @@ class Params:
     device_index: int
     model_dir: str
     debug: bool
+    scene_split: bool = True
 
 
 @contextlib.contextmanager
@@ -151,14 +156,28 @@ class Engine:
 
     def _compute(self, block: int, fetch: Fetch) -> torch.Tensor:
         first, end = self.block_range(block)
-        context = min(self.params.temporal_overlap, first)
-        frames = torch.from_numpy(np.stack([fetch(i) for i in range(first - context, end)]))
-        with quiet_stdout(show=self.params.debug):
-            result = self._process(frames.to(torch.float16))
-        result = result[context:]
+        start = first - min(self.params.temporal_overlap, first)
+        fetched = [fetch(i) for i in range(start, end)]
+        frames = torch.from_numpy(np.stack([f[0] for f in fetched]))
+        cuts = self.cuts(fetched) if self.params.scene_split else []
+        parts = []
+        for s, e in zip([0, *cuts], [*cuts, len(fetched)]):
+            if start + e <= first:
+                continue  # context of a scene that ends before the block
+            with quiet_stdout(show=self.params.debug):
+                result = self._process(frames[s:e].to(torch.float16))
+            if result.shape[0] != e - s:
+                raise RuntimeError(f"SeedVR2 returned {result.shape[0]} frames for a run of {e - s}")
+            parts.append(result[max(0, first - start - s):])
+        result = torch.cat(parts) if len(parts) > 1 else parts[0]
         if result.shape[0] != end - first:
             raise RuntimeError(f"SeedVR2 returned {result.shape[0]} frames for a block of {end - first}")
         return result.to(torch.float32).clamp_(0.0, 1.0).contiguous()
+
+    @staticmethod
+    def cuts(fetched: list[tuple[np.ndarray, bool, bool]]) -> list[int]:
+        """Indices i of `fetched` where a new scene starts (between i - 1 and i)."""
+        return [i for i in range(1, len(fetched)) if fetched[i][1] or fetched[i - 1][2]]
 
     # ---------------------------------------------------------------- the upstream pipeline
 

@@ -6,7 +6,7 @@ import os
 
 import vapoursynth as vs
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 # as the upstream command line: without it the VAE spills into shared memory far earlier (read when CUDA starts)
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
@@ -61,6 +61,7 @@ def seedvr2(
     model_dir: str | None = None,
     auto_download: bool = False,
     cache_blocks: int = 2,
+    scene_split: bool = True,
     debug: bool = False,
 ) -> vs.VideoNode:
     """Restore and upscale a progressive RGB clip with SeedVR2.
@@ -97,6 +98,9 @@ def seedvr2(
     :param model_dir:           folder with the model files; default `vsseedvr2/models` inside the package.
     :param auto_download:       download missing model files from Hugging Face on first use.
     :param cache_blocks:        finished blocks kept in system memory.
+    :param scene_split:         restore each scene on its own: frames with `_SceneChangePrev` = 1 (or after a frame
+                                with `_SceneChangeNext` = 1) start a new run, so no batch mixes two scenes. Set the
+                                properties beforehand, e.g. with misc.SCDetect; without them nothing is split.
     :param debug:               print the upstream progress and memory log to stderr; without it the upstream
                                 output is discarded.
     """
@@ -174,6 +178,7 @@ def seedvr2(
         device_index=device_index,
         model_dir=model_dir,
         debug=debug,
+        scene_split=scene_split,
     )
     engine = Engine(params, clip.num_frames, cache_blocks)
 
@@ -181,7 +186,9 @@ def seedvr2(
 
     def inference(n: int, f: vs.VideoFrame) -> vs.VideoFrame:
         def fetch(i: int):
-            return frame_to_rgb(clip.get_frame(i))
+            frame = clip.get_frame(i)
+            props = frame.props
+            return frame_to_rgb(frame), props.get("_SceneChangePrev", 0) == 1, props.get("_SceneChangeNext", 0) == 1
 
         try:
             result = engine.frame(n, fetch)

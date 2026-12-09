@@ -49,6 +49,15 @@ batches, so a frame cannot be computed alone. The filter cuts the clip into fixe
 (default: ten batches). A block is restored in one go, together with the last `temporal_overlap` source frames of
 the block before it as context, and kept in memory (`cache_blocks`). Asking for any frame computes its whole block.
 
+With `scene_split=True` (the default) a frame with `_SceneChangePrev` = 1, or one after a frame with
+`_SceneChangeNext` = 1, starts a new run inside its block: no batch and no overlap blend spans a cut, and the context
+from the block before is only used when no cut lies between. Set the properties beforehand, for example:
+
+```python
+clip = core.misc.SCDetect(clip, threshold=0.1)  # or any other detector that sets the two properties
+clip = vsseedvr2.seedvr2(clip, resolution=704)
+```
+
 Consequences:
 
 - Seeking is slow: the first frame of a block takes as long as the whole block.
