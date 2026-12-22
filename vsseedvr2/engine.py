@@ -17,6 +17,7 @@ import os
 import sys
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
 
@@ -121,6 +122,8 @@ class Engine:
         self.cache_blocks = cache_blocks
         self._lock = Lock()  # one block at a time: the GPU is the bottleneck and the models are shared
         self._blocks: OrderedDict[int, torch.Tensor] = OrderedDict()
+        # torch keeps a CPU heap per thread and never returns it: on the changing frame threads every new one adds gigabytes
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vsseedvr2")
         self._runner_cache: dict = {}
         self._debug = None
         self._error: RuntimeError | None = None  # the first failure; the engine is unusable after it
@@ -157,7 +160,11 @@ class Engine:
     def _compute(self, block: int, fetch: Fetch) -> torch.Tensor:
         first, end = self.block_range(block)
         start = first - min(self.params.temporal_overlap, first)
-        fetched = [fetch(i) for i in range(start, end)]
+        fetched = [fetch(i) for i in range(start, end)]  # on the frame thread, which knows the VapourSynth environment
+        return self._worker.submit(self._restore, first, end, start, fetched).result()
+
+    def _restore(self, first: int, end: int, start: int, fetched: list[tuple[np.ndarray, bool, bool]]) -> torch.Tensor:
+        """Restore the frames `first` to `end` - 1 from `fetched`, the source frames from `start` on."""
         frames = torch.from_numpy(np.stack([f[0] for f in fetched]))
         cuts = self.cuts(fetched) if self.params.scene_split else []
         parts = []

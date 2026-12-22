@@ -6,7 +6,7 @@ import os
 
 import vapoursynth as vs
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 # as the upstream command line: without it the VAE spills into shared memory far earlier (read when CUDA starts)
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
