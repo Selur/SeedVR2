@@ -64,6 +64,30 @@ Consequences:
 - Cutting the clip into separately processed parts changes the block grid and therefore the output at the cuts.
 - A block of float32 frames at the output size stays in system memory (40 frames of 1440x960 are about 0.7 GB).
 
+Dotted lines show which parameter controls which step:
+
+```mermaid
+flowchart TD
+    IN["Clip"] --> BLOCK["Cut into blocks<br/>and scenes"]
+    BLOCK --> BATCH["Split into overlapping<br/>batches"]
+    BATCH --> SIZE["Resize to the output size,<br/>add input noise"]
+    SIZE --> ENC["VAE: encode"]
+    ENC --> DIT["Diffusion model"]
+    DIT --> DEC["VAE: decode"]
+    DEC --> BLEND["Blend the overlaps"]
+    BLEND --> COL["Match the colours<br/>to the input"]
+
+    P1(["block_size, scene_split"]) -.-> BLOCK
+    P2(["batch_size,<br/>uniform_batch_size"]) -.-> BATCH
+    P3(["temporal_overlap"]) -.-> BATCH
+    P3 -.-> BLEND
+    P4(["resolution, scale,<br/>max_resolution,<br/>input_noise_scale"]) -.-> SIZE
+    P5(["vae_tiled, vae_tile_size,<br/>vae_tile_overlap"]) -.-> ENC
+    P5 -.-> DEC
+    P6(["model, latent_noise_scale,<br/>blocks_to_swap, attention_mode"]) -.-> DIT
+    P7(["color_correction"]) -.-> COL
+```
+
 ## Speed and memory
 
 Measured on an RTX 4080 (16 GB), 720x480 to 1440x960, model `seedvr2_ema_3b-Q4_K_M.gguf`, `batch_size=5`,
