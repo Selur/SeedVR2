@@ -30,6 +30,38 @@ clip.set_output()
 
 All parameters are described in the docstring of `seedvr2()`.
 
+## Parameters
+
+`vsseedvr2.seedvr2(clip, model=DEFAULT_MODEL, resolution=None, scale=2.0, max_resolution=0, batch_size=5, temporal_overlap=1, block_size=None, uniform_batch_size=True, color_correction="lab", seed=42, input_noise_scale=0.0, latent_noise_scale=0.0, vae_tiled=True, vae_tile_size=1024, vae_tile_overlap=128, blocks_to_swap=0, swap_io_components=False, attention_mode="sdpa", device_index=0, model_dir=None, auto_download=False, cache_blocks=2, scene_split=True, debug=False)`
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `clip` |  | progressive RGB clip, 8 to 16 bit integer, RGBH or RGBS; the output has the same format. |
+| `model` | `DEFAULT_MODEL` | DiT model file name, see `models()`. |
+| `resolution` | `None` | short side of the output in pixels; default `scale` times the short side of `clip`. |
+| `scale` | `2.0` | used when `resolution` is not given. |
+| `max_resolution` | `0` | limit for the long side, 0 = none. |
+| `batch_size` | `5` | frames per network call, 4n+1 (1, 5, 9, 13, ...). Larger batches are steadier in time and need much more video memory, mostly in the VAE. |
+| `temporal_overlap` | `1` | frames shared by neighbouring batches (blended) and carried over as context from the block before; must be smaller than `batch_size`. |
+| `block_size` | `None` | frames restored and cached together; default ten batches. A block is the unit of random access: asking for one frame computes its whole block. |
+| `uniform_batch_size` | `True` | pad the last batch of a block to `batch_size`. |
+| `color_correction` | `"lab"` | 'lab', 'wavelet', 'wavelet_adaptive', 'hsv', 'adain' or 'none'. |
+| `seed` | `42` | seed of the diffusion noise; the same seed gives the same output. |
+| `input_noise_scale` | `0.0` | 0..1, noise added to the input (can help on heavily compressed sources). |
+| `latent_noise_scale` | `0.0` | 0..1, noise added in latent space (softens over-sharp output). |
+| `vae_tiled` | `True` | encode and decode in tiles; needed to fit larger outputs into video memory. |
+| `vae_tile_size` | `1024` | tile size in pixels. |
+| `vae_tile_overlap` | `128` | tile overlap in pixels. |
+| `blocks_to_swap` | `0` | transformer blocks kept in system memory (0..32 for 3B, 0..36 for 7B models); lowers video memory use, costs speed. |
+| `swap_io_components` | `False` | also swap the input/output layers. |
+| `attention_mode` | `"sdpa"` | 'sdpa' (always available), 'flash_attn_2', 'flash_attn_3', 'sageattn_2', 'sageattn_3'. The others need their packages (and SageAttention a C compiler with the Python headers for triton); a mode that is not installed falls back with a warning. |
+| `device_index` | `0` | CUDA device. |
+| `model_dir` | `None` | folder with the model files; default `vsseedvr2/models` inside the package. |
+| `auto_download` | `False` | download missing model files from Hugging Face on first use. |
+| `cache_blocks` | `2` | finished blocks kept in system memory. |
+| `scene_split` | `True` | restore each scene on its own: frames with `_SceneChangePrev` = 1 (or after a frame with `_SceneChangeNext` = 1) start a new run, so no batch mixes two scenes. Set the properties beforehand, e.g. with misc.SCDetect; without them nothing is split. |
+| `debug` | `False` | print the upstream progress and memory log to stderr; without it the upstream output is discarded. |
+
 ## Models
 
 Model files are looked up in `model_dir` (default `vsseedvr2/models`). Nothing is downloaded unless asked for:
